@@ -29,9 +29,9 @@ function rawErrorString(err: unknown): string {
 function parseBackendDetail(raw: string): string | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && "detail" in parsed) {
-      const detail = (parsed as any).detail;
+      const detail = parsed.detail;
       if (typeof detail === "string") return detail;
       if (Array.isArray(detail) && detail.length && detail[0]?.msg) {
         return String(detail[0].msg);
@@ -85,20 +85,25 @@ export default function AuthPage() {
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    const token = getToken();
-    if (!token) {
-      setChecking(false);
-      return;
-    }
-
-    (async () => {
+    let active = true;
+    async function hasSession() {
+      if (!getToken()) return false;
       try {
         await api("/api/auth/me", { method: "GET" }, true);
-        router.push("/events");
+        return true;
       } catch {
-        setChecking(false);
+        return false;
       }
-    })();
+    }
+
+    hasSession().then((authenticated) => {
+      if (!active) return;
+      if (authenticated) router.push("/events");
+      else setChecking(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   if (checking) {
@@ -124,7 +129,7 @@ export default function AuthPage() {
 
       setToken(data.access_token);
       router.push("/events");
-    } catch (err: any) {
+    } catch (err) {
       setError(getAuthErrorMessage(err, "login"));
     } finally {
       setLoading(false);
@@ -149,7 +154,7 @@ export default function AuthPage() {
           password: regPassword,
         }),
       });
-    } catch (err: any) {
+    } catch (err) {
       setError(getAuthErrorMessage(err, "register"));
       console.error("Register error", err);
       setLoading(false);
