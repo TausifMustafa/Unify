@@ -1,9 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 from typing import List
 
 from .. import models, schemas
 from ..database import get_db
+from ..permissions import get_visible_event
+from .auth import get_optional_user
 
 router = APIRouter(tags=["events"])
 
@@ -31,10 +35,14 @@ def list_events(db: Session = Depends(get_db)):
 
 
 @router.get("/{event_id}", response_model=schemas.EventDetail)
-def get_event(event_id: str, db: Session = Depends(get_db)):
-    event = db.query(models.Event).filter(models.Event.id == event_id).first()
-    if not event:
-        raise HTTPException(status_code=404, detail="Event not found")
+def get_event(
+    event_id: UUID,
+    response: Response,
+    db: Session = Depends(get_db),
+    viewer: models.User | None = Depends(get_optional_user),
+):
+    event = get_visible_event(db, event_id, viewer)
+    response.headers["Cache-Control"] = "private, no-store"
 
     return schemas.EventDetail(
         id=str(event.id),

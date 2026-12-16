@@ -4,13 +4,14 @@ from datetime import datetime
 from uuid import UUID
 from typing import Dict, List, Optional, Set
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from .. import models, schemas
 from ..database import get_db
-from .auth import get_current_user
+from ..permissions import get_visible_event, visible_to
+from .auth import get_current_user, get_optional_user, require_user
 
 
 router = APIRouter(prefix="/rsvps")
@@ -28,14 +29,6 @@ YES_STATUSES: Set[models.RSVPStatus] = {
     models.RSVPStatus.rsvped,
     models.RSVPStatus.checked_in,
 }
-def _get_event_or_404(db: Session, event_id: UUID) -> models.Event:
-    event = db.get(models.Event, event_id)
-    if not event:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Event not found",
-        )
-    return event
 
 
 def _count_active_rsvps(db: Session, event_id: UUID) -> int:
@@ -113,7 +106,8 @@ def list_my_rsvps(
 ):
     return (
         db.query(models.RSVP)
-        .filter(models.RSVP.user_id == current_user.id)
+        .join(models.RSVP.event)
+        .filter(models.RSVP.user_id == current_user.id, visible_to(current_user))
         .order_by(models.RSVP.created_at.desc())
         .all()
     )
@@ -127,7 +121,8 @@ def my_rsvp_map(
 ):
     rows = (
         db.query(models.RSVP.event_id, models.RSVP.status)
-        .filter(models.RSVP.user_id == current_user.id)
+        .join(models.RSVP.event)
+        .filter(models.RSVP.user_id == current_user.id, visible_to(current_user))
         .all()
     )
     return {event_id: status_ for event_id, status_ in rows}
@@ -136,9 +131,11 @@ def my_rsvp_map(
 @router.get("/me/{event_id}", response_model=Optional[schemas.RSVPBase])
 def get_my_rsvp_for_event(
     event_id: UUID,
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
+    get_visible_event(db, event_id, viewer)
+    current_user = require_user(viewer)
     return (
         db.query(models.RSVP)
         .filter(
@@ -154,10 +151,11 @@ def get_my_rsvp_for_event(
 @router.post("", response_model=schemas.RSVPBase, status_code=status.HTTP_201_CREATED)
 def create_or_update_rsvp(
     payload: schemas.RSVPCreate,
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
     db: Session = Depends(get_db ),
 ):
-    event = _get_event_or_404(db, payload.event_id)
+    event = get_visible_event(db, payload.event_id, viewer, lock=True)
+    current_user = require_user(viewer)
 
     existing = (
         db.query(models.RSVP )
@@ -220,10 +218,11 @@ def create_or_update_rsvp(
 def update_my_rsvp(
     event_id: UUID,
     payload: schemas.RSVPUpdate,
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    event = _get_event_or_404(db, event_id)
+    event = get_visible_event(db, event_id, viewer, lock=True)
+    current_user = require_user(viewer)
 
     existing = (
         db.query(models.RSVP)
@@ -266,9 +265,11 @@ def update_my_rsvp(
 @router.delete("/me/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_my_rsvp(
     event_id: UUID,
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
+    get_visible_event(db, event_id, viewer, lock=True)
+    current_user = require_user(viewer)
     rsvp = (
         db.query(models.RSVP)
         .filter(
@@ -289,9 +290,12 @@ def delete_my_rsvp(
 @router.get("/event/{event_id}/count")
 def get_event_rsvp_count(
     event_id: UUID,
+    response: Response,
     db: Session = Depends(get_db),
+    viewer: models.User | None = Depends(get_optional_user),
 ):
-    event = _get_event_or_404(db, event_id)
+    event = get_visible_event(db, event_id, viewer)
+    response.headers["Cache-Control"] = "private, no-store"
     count = _count_active_rsvps(db, event.id)
 
     cap = event.capacity

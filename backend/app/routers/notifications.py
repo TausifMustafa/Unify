@@ -9,11 +9,19 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..database import get_db
+from ..permissions import visible_to
 from .auth import get_current_user
 
 
 router = APIRouter(prefix="/notifications")
 
+
+def _my_notifications(db: Session, user: models.User):
+    return db.query(models.Notification).filter(
+        models.Notification.user_id == user.id,
+        models.Notification.event_id.is_(None)
+        | models.Notification.event.has(visible_to(user)),
+    )
 
 
 # Current user notifications
@@ -24,8 +32,7 @@ def list_my_notifications(
 ):
 
     return (
-        db.query(models.Notification)
-        .filter(models.Notification.user_id == current_user.id)
+        _my_notifications(db, current_user)
         .order_by(models.Notification.created_at.desc())
         .all()
     )
@@ -40,9 +47,8 @@ def mark_all_my_notifications_read(
     now = datetime.utcnow()
 
     q = (
-        db.query(models.Notification )
+        _my_notifications(db, current_user)
         .filter(
-            models.Notification.user_id == current_user.id,
             models.Notification.is_read == False,  # noqa: E712
         )
     )
@@ -73,9 +79,9 @@ def update_my_notification(
     db: Session = Depends(get_db),
 ):
 
-    notif = db.get(models.Notification, notification_id)
+    notif = _my_notifications(db, current_user).filter_by(id=notification_id).first()
 
-    if not notif or notif.user_id != current_user.id:
+    if not notif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
 
     if payload.is_read is not None:

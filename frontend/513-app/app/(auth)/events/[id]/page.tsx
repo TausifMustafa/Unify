@@ -53,7 +53,7 @@ export default function EventDetails() {
   const params = useParams<{ id: string }>();
   const id = params.id;
 
-  const [event, setEvent] = useState<ApiEventDetail | null>(null);
+  const [event, setEvent] = useState<ApiEventDetail | null>();
 
   const [rsvpStatus, setRsvpStatus] = useState<RsvpStatus | null>(null);
   const [loadingRsvp, setLoadingRsvp] = useState(true);
@@ -72,7 +72,7 @@ export default function EventDetails() {
 
     (async () => {
       try {
-        const data = await api<ApiEventDetail>(`/api/events/${id}`);
+        const data = await api<ApiEventDetail>(`/api/events/${id}`, {}, true);
         if (alive) setEvent(data);
       } catch {
         if (alive) setEvent(null);
@@ -136,7 +136,18 @@ export default function EventDetails() {
     }
   }
 
-  if (!event) return <div className="p-6">Loading...</div>;
+  if (event === null) {
+    return (
+      <div className="space-y-4 p-6">
+        <p role="alert">This event is unavailable.</p>
+        <Button variant="outline" onClick={() => router.push("/events")}>
+          Back to Events
+        </Button>
+      </div>
+    );
+  }
+
+  if (!event || event.id !== id.toLowerCase()) return <div className="p-6">Loading...</div>;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 text-foreground space-y-6">
