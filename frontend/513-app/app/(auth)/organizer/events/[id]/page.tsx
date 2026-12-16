@@ -78,12 +78,15 @@ function toLocalInputValue(iso: string) {
 }
 
 export default function OrganizerEventDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  if (!id) return <p className="p-6">Invalid event ID.</p>;
+  return <OrganizerEventDetail key={id} id={id} />;
+}
+
+function OrganizerEventDetail({ id }: { id: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const params = useParams<{ id: string }>();
-  const id = params?.id; // 👈 dynamic segment from URL
-
-  const editFromQuery = searchParams.get("edit") === "1";
+  const editMode = searchParams.get("edit") === "1";
 
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [event, setEvent] = useState<BackendEventDetail | null>(null);
@@ -91,7 +94,6 @@ export default function OrganizerEventDetailPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [editMode, setEditMode] = useState(editFromQuery);
 
   // Form fields
   const [title, setTitle] = useState("");
@@ -103,10 +105,6 @@ export default function OrganizerEventDetailPage() {
   const [isPublic, setIsPublic] = useState(true);
   const [tagsInput, setTagsInput] = useState("");
 
-  useEffect(() => {
-    setEditMode(editFromQuery);
-  }, [editFromQuery]);
-
   // Load user + event
   useEffect(() => {
     const token = getToken();
@@ -115,18 +113,8 @@ export default function OrganizerEventDetailPage() {
       return;
     }
 
-    // Don't try to fetch until we actually have an id from the URL
-    if (!id) {
-      setLoading(false);
-      setError("Invalid event ID.");
-      return;
-    }
-
     async function load() {
       try {
-        setLoading(true);
-        setError(null);
-
         const me = await api<CurrentUser>("/api/auth/me", {}, true);
         if (me.role !== "organizer" && me.role !== "admin") {
           setError("Only organizers can access this page.");
@@ -151,9 +139,9 @@ export default function OrganizerEventDetailPage() {
         setCapacity(ev.capacity != null ? String(ev.capacity) : "");
         setIsPublic(ev.is_public);
         setTagsInput(ev.tags.join(", "));
-      } catch (err: any) {
+      } catch (err) {
         console.error("Failed to load event", err);
-        setError(err?.message ?? "Failed to load event.");
+        setError(err instanceof Error ? err.message : "Failed to load event.");
       } finally {
         setLoading(false);
       }
@@ -215,11 +203,10 @@ export default function OrganizerEventDetailPage() {
 
       setEvent(updated);
       setSuccess("Changes saved.");
-      setEditMode(false);
       router.replace(`/organizer/events/${event.id}`); // drop ?edit=1 from URL
-    } catch (err: any) {
+    } catch (err) {
       console.error("Update event error", err);
-      setError(err?.message ?? "Failed to save changes.");
+      setError(err instanceof Error ? err.message : "Failed to save changes.");
     } finally {
       setSaving(false);
     }

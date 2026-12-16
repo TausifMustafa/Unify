@@ -49,9 +49,12 @@ function extractErrorMessage(err: unknown) {
 
 
 export default function EventDetails() {
+  const { id } = useParams<{ id: string }>();
+  return <EventDetailsForId key={id} id={id} />;
+}
+
+function EventDetailsForId({ id }: { id: string }) {
   const router = useRouter();
-  const params = useParams<{ id: string }>();
-  const id = params.id;
 
   const [event, setEvent] = useState<ApiEventDetail | null>();
 
@@ -87,7 +90,6 @@ export default function EventDetails() {
   //load my RSVP for this event
   useEffect(() => {
     let alive = true;
-    setLoadingRsvp(true);
 
     (async () => {
       try {

@@ -6,7 +6,7 @@
 >
 > **Audit status (2026-10-11):** The **new** `Unify.zip` is the authoritative reviewed snapshot and **does include a `.git` directory**. Its archived local branch is `main`, HEAD is `7411d451dec5c33413c1bbebb26b2b361863037d`, and its archived `origin/main` ref points at the same commit. The archive contains **one commit** (message: `moved from university GitLab to personal GitHub`), **72 Git-tracked files**, and no substantive changes from that commit: 67 text files differ solely by LF-versus-CRLF endings; 5 files match exactly. It also matches the earlier `Unify-main.zip` **file-for-file after newline normalization**. **This is archived Git metadata, not a fresh fetch of today's GitHub remote and not confirmation of the user's current working-directory status.** Application feature implementation in this planning process: **none**. Backend Python syntax check passed; application runtime and integration tests were not executed. Do not invent a deployed URL or test results. **No `AGENTS.md`; no agents.**
 
-> **Current milestone.** F1.1 merged in [PR #1](https://github.com/TausifMustafa/Unify/pull/1) at `20014c8`. F1.2 is locally tested on `fix/private-event-access` and awaits commit approval. The next separate task is critical Next.js dependency remediation.
+> **Current milestone.** F1.1 merged in [PR #1](https://github.com/TausifMustafa/Unify/pull/1) at `20014c8`. F1.2 merged in [PR #2](https://github.com/TausifMustafa/Unify/pull/2) at `ee112a3`. Frontend dependency remediation is locally verified on `fix/frontend-dependency-security` and awaits commit approval.
 
 ---
 
@@ -27,7 +27,7 @@
 7. **Newly emphasized in this audit:** public `GET /api/rsvps/event/{event_id}/count` has **no authentication or `is_public` check**; organizer event creation/update accepts `organization_id` without demonstrated organization-ownership/membership authorization; event creation **commits the event before its tags**, permitting partial persistence if a later tag write fails.
 8. **SQL trigger-specific flaw:** `prevent_over_capacity()` adds one to the count only on INSERT, but a status UPDATE from `waitlisted` or `cancelled` to `rsvped`/`checked_in` also consumes a new seat. On UPDATE it counts the old, non-confirmed row without adding the pending confirmed seat; together with no shared event-row lock, the database trigger does **not** establish the no-overbooking invariant. The SQL attendance view also wrongly counts waitlisted users as booked.
 
-**Next action.** Review the F1.2 changes with the user before committing. Follow Section 9.
+**Next action.** Review the frontend security changes with the user before committing. Follow Section 9.
 
 **Source-of-truth order:** (1) live repository and observed test/runtime behavior (after checking working-tree status and remote), (2) current `HANDOFF.md` and committed documentation, (3) `docs/ROADMAP.md` / `Unify_2_0_Master_Engineering_Roadmap.md` as strategy, (4) 11-page `Unify Project Improvements.pdf` as an additional source, (5) prior conversational suggestions. If sources conflict, investigate; don't silently assume a feature exists because this document proposes it.
 
@@ -789,12 +789,47 @@ npm run build
 
 ## 8. CURRENT-STATE LEDGER — update at every meaningful stopping point
 
-### December 16, 2026 — F1.2 awaiting review
+### December 16, 2026 — Frontend dependency security awaiting review
+
+Branched `fix/frontend-dependency-security` from clean `main` at `ee112a3`. Local `origin/main` and live GitHub `main` matched. The changes below are local and uncommitted. No backend, API contract, database or deployment changes.
+
+| npm audit in `frontend/513-app` | Critical | High | Moderate | Low | Total |
+|---|---:|---:|---:|---:|---:|
+| Before, all dependencies | 2 | 11 | 4 | 1 | 18 |
+| Before, `--omit=dev` | 1 | 4 | 1 | 0 | 6 |
+| After, all dependencies | 0 | 0 | 0 | 0 | 0 |
+| After, `--omit=dev` | 0 | 0 | 0 | 0 | 0 |
+
+Counts are affected packages reported by npm on December 16. The production subset is included in the full audit. The October count is historical. The two critical packages were direct `next` and development-only `eslint → cross-spawn`. npm did not flag `react` or `react-dom` individually.
+
+**Versions and representative dependency paths**
+
+| Path or group | Previous → updated |
+|---|---|
+| Direct framework and lint configuration | [Next.js](https://github.com/vercel/next.js/releases/tag/v16.5.2) and `eslint-config-next` 16.0.1 → 16.5.2, [React](https://github.com/facebook/react/releases/tag/v19.2.9) and React DOM 19.2.0 → 19.2.9 |
+| Docker and TypeScript | [Node.js](https://nodejs.org/en/about/previous-releases) 20 → 24 LTS Alpine in all stages, `@types/node` 20.19.24 → 24.19.5 |
+| `next → sharp → semver` | sharp 0.34.5 → 0.35.6, semver 7.7.3 → 7.8.6 |
+| `next` and `@tailwindcss/postcss → postcss` | PostCSS 8.4.31 and 8.5.6 → 8.5.23, nanoid 3.3.11 → 3.3.20, source-map-js 1.2.1 → 1.3.0 |
+| `eslint` | [cross-spawn](https://github.com/advisories/GHSA-w3gc-668g-rf8f) 7.0.6 → 7.1.2, @humanfs/node 0.16.7 → 0.16.8, ajv 6.12.6 → 6.15.0 |
+| `eslint → @eslint/eslintrc` and `eslint → file-entry-cache → flat-cache` | js-yaml 4.1.0 → 4.3.3, flatted 3.3.3 → 3.6.1 |
+| `eslint` and `eslint-config-next → typescript-eslint → @typescript-eslint/typescript-estree` | minimatch 3.1.2 / 9.0.5 → 3.1.5 / 11.0.13, nested brace-expansion 1.1.12 / 2.0.2 → 1.1.22 / 5.1.5 |
+| `eslint-config-next → eslint-plugin-react-hooks` | zod 4.1.12 → 4.6.7, @babel/core 7.28.5 → 7.29.20, nested browserslist 4.27.0 → 4.29.6 and baseline-browser-mapping 2.8.25 → 2.11.44 |
+| `eslint-config-next` via micromatch, tinyglobby and eslint-plugin-import | picomatch 2.3.1 / 4.0.3 → 2.3.2 / 4.0.7, semver 6.3.1 → 6.3.2 |
+
+**Verification and scope**
+
+- Updated direct pins, then ran `npm install --package-lock-only` and `npm audit fix --package-lock-only` without force. No direct packages removed, rule suppressions or audit exceptions. `npm ci` and `npm ls --all` passed on Node 24.21.0 with npm 11.19.0.
+- The updated React lint plugin flagged four synchronous state changes in effects. Keyed event details by ID, derived edit mode from the URL and guarded asynchronous session checks. Removed five explicit `any` usages in the affected pages. The API paths and payloads are unchanged.
+- TypeScript no-emit, ESLint on all touched pages and frontend configuration, and `npm run build` passed. Full `npm run lint` still fails with **7 errors and 2 warnings** in unchanged files, down from 12 errors and 2 warnings before the upgrade. The multiple-lockfile build warning and npm's unapproved `unrs-resolver` postinstall warning remain.
+- Docker build passed. The first runtime check exposed a cache permission error. Granted the non-root runtime user ownership of the image cache directory. Excluded local dependencies, build output and env files from the Docker context. Rebuilt on Node 24.24.0 and verified six HTTP 200 page responses, WebP optimization and a repeat cache HIT with networking isolated. These checks do not cover browser interactions.
+- All 46 registration and private-event regression cases passed against disposable PostgreSQL 16 with two existing deprecation warnings. No persistent volumes used. No browser E2E, CI, deployed verification or container OS vulnerability scan performed.
+
+### December 16, 2026 — F1.2 merged
 
 | Area | Verified state |
 |---|---|
 | Baseline | Clean `main`, local `origin/main` and live GitHub `main` matched `20014c8` before branching. F1.0 established the baseline. PR #1 merged the F1.1 registration fix (`9239fda`) and this tracked handoff (`9e1c396`). |
-| Current work | `fix/private-event-access` from `20014c8`. Local edits only. No commit, push, PR, migration or deployment for F1.2. |
+| Merge | Implementation `856cc3a` on `fix/private-event-access` merged through [PR #2](https://github.com/TausifMustafa/Unify/pull/2) at `ee112a3`. The merge tree matches the tested implementation. |
 | Access | Public discovery stays public-only. Anonymous users can read public details and counts. Public RSVP writes require login. Only the owning organizer and admins can access private events, including counts and their own RSVPs. Other viewers receive the same 404 as for an unknown event. No invitations. |
 | Related records | When an event becomes private, prior attendees lose access to linked RSVPs and notifications and stop receiving reminders unless still authorized. Records remain stored. Existing reservations still affect capacity and can become visible again if the event becomes public. |
 | UI | Event details send the existing bearer token when available. A denied or failed request shows an unavailable message and a way back to discovery. |
@@ -877,9 +912,8 @@ The October ledger and checklist below describe the state just after `9239fda`. 
 
 ## 9. NEXT SESSION — December 16, 2026
 
-1. Check the active branch, working tree and diff, including new files. F1.2 awaits the user's review. Obtain explicit approval before committing, pushing, merging or deploying.
-2. After F1.2 is integrated, verify the latest clean, synchronized `main`. Address the critical Next.js dependency vulnerabilities in a separate branch. The October npm audit count is historical. Recheck advisories, audit results, lint, TypeScript, build and affected workflows.
-3. Resume F1.3 and the database roadmap after dependency remediation. Keep the five-day release target and scope each change independently.
+1. Check the active branch, working tree and diff, including the new frontend `.dockerignore`. Frontend dependency remediation awaits user review. Obtain explicit approval before committing, pushing, merging or deploying.
+2. After integration, verify a clean, synchronized `main` and record the merge. Resume F1.3 to restrict client-controlled attendance states in a separate branch, followed by the database roadmap.
 
 ---
 
