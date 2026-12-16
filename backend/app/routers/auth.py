@@ -24,6 +24,7 @@ JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+optional_bearer = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
@@ -97,6 +98,27 @@ async def get_current_user(
     if not user:
         raise credentials_exception
 
+    return user
+
+
+async def get_optional_user(
+    token: str | None = Depends(optional_bearer),
+    db: Session = Depends(get_db),
+) -> models.User | None:
+    if not token:
+        return None
+    try:
+        return await get_current_user(token, db)
+    except HTTPException as exc:
+        if exc.status_code != status.HTTP_401_UNAUTHORIZED:
+            raise
+        return None
+
+
+def require_user(user: models.User | None) -> models.User:
+    # On event-specific routes, conceal hidden events before challenging for login.
+    if user is None:
+        raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
     return user
 
 

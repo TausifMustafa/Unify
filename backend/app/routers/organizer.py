@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..database import get_db
-from .auth import get_current_user
+from ..permissions import get_visible_event, visible_to
+from .auth import get_current_user, get_optional_user, require_user
 
 
 router = APIRouter()
@@ -46,7 +47,11 @@ def event_to_detail(event: models.Event) -> schemas.EventDetail:
     )
 
 
-def _assert_org_access(event: models.Event, current_user: models.User):
+def _get_managed_event(
+    db: Session, event_id: UUID, viewer: models.User | None, *, lock: bool = False
+) -> models.Event:
+    event = get_visible_event(db, event_id, viewer, lock=lock)
+    current_user = require_user(viewer)
     if current_user.role not in (models.UserRole.organizer, models.UserRole.admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -58,6 +63,7 @@ def _assert_org_access(event: models.Event, current_user: models.User):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this event",
         )
+    return event
 
 
 YES_STATUSES: Set[models.RSVPStatus] = {
@@ -99,18 +105,13 @@ def list_my_events(
 def get_my_event(
     event_id: UUID,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
 ):
     """
     Get a single event owned by the current organizer.
     GET /api/organizer/events/{event_id}
     """
-    event = db.get(models.Event, event_id)
-    if not event:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
-
-    _assert_org_access(event, current_user)
-
+    event = _get_managed_event(db, event_id, viewer)
     return event_to_detail(event)
 
 
@@ -171,27 +172,14 @@ def update_event(
     event_id: UUID,
     payload: schemas.EventUpdate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
 ):
     """
     Update an existing event owned by the current organizer.
     PUT /api/organizer/events/{event_id}
     Body: EventUpdate
     """
-    if current_user.role not in (models.UserRole.organizer, models.UserRole.admin):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only organizers can edit events",
-        )
-
-    event = db.get(models.Event, event_id)
-    if not event:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Event not found",
-        )
-
-    _assert_org_access(event, current_user)
+    event = _get_managed_event(db, event_id, viewer)
 
     if getattr(payload, "organizer_id", event.organizer_id) != event.organizer_id:
         raise HTTPException(
@@ -227,17 +215,16 @@ def update_event(
 def send_push_notification_mock(
     event_id: UUID,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    viewer: models.User | None = Depends(get_optional_user),
 ):
-    event = db.get(models.Event, event_id)
-    if not event:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
-
-    _assert_org_access(event, current_user)
+    event = _get_managed_event(db, event_id, viewer, lock=True)
 
     rsvp_rows = (
         db.query(models.RSVP)
+        .join(models.RSVP.user)
+        .join(models.RSVP.event)
         .filter(
+            visible_to(models.User),
             models.RSVP.event_id == event.id,
             models.RSVP.status.in_(list(YES_STATUSES)),
         )

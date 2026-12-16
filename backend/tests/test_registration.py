@@ -1,21 +1,9 @@
 
-import os
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
-from sqlalchemy.engine import make_url
-
-# Safety guard: the application creates tables during import.
-# Never let these tests run against a development database.
-database_url = os.environ.get("DATABASE_URL")
-if not database_url:
-    raise RuntimeError("DATABASE_URL is required for registration tests")
-
-url = make_url(database_url)
-if url.database != "unify_auth_pytest" or url.host != "unify-auth-test-db":
-    raise RuntimeError("Registration tests require the isolated pytest database")
 
 from app.database import SessionLocal
 from app.main import app

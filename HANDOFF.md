@@ -1,12 +1,12 @@
 # UNIFY 2.0 — FINAL MASTER DEVELOPMENT HANDOFF
 
-**Verified source baseline:** `Unify.zip` uploaded 2026-10-11. **Document revision:** 2026-10-11 (F1.1 implementation commit verified; documentation commit pending). **Canonical saved name:** `HANDOFF.md`. This document is intentionally self-contained: six feature-oriented stages, source audit, engineering standards, exact next action, and a living state ledger. No `AGENTS.md` or autonomous agents are part of this workflow.
+**Updated December 16, 2026.** Sections 8–9 contain the current state and next action. The October audit describes the original university project. Keep the six-stage roadmap and use this file for continuity. No `AGENTS.md` or autonomous agents.
 
 > **Purpose:** Preserve everything a future developer/ChatGPT development conversation needs to continue transforming Unify from a university group project into a secure, tested, reliable, publicly deployed, interview-defensible portfolio application. Read this entire document once; subsequently use the quick-start, current-state ledger, and next-action section. This is both a **handoff** and a **feature-oriented execution guide**, not evidence that proposed work has already happened.
 >
 > **Audit status (2026-10-11):** The **new** `Unify.zip` is the authoritative reviewed snapshot and **does include a `.git` directory**. Its archived local branch is `main`, HEAD is `7411d451dec5c33413c1bbebb26b2b361863037d`, and its archived `origin/main` ref points at the same commit. The archive contains **one commit** (message: `moved from university GitLab to personal GitHub`), **72 Git-tracked files**, and no substantive changes from that commit: 67 text files differ solely by LF-versus-CRLF endings; 5 files match exactly. It also matches the earlier `Unify-main.zip` **file-for-file after newline normalization**. **This is archived Git metadata, not a fresh fetch of today's GitHub remote and not confirmation of the user's current working-directory status.** Application feature implementation in this planning process: **none**. Backend Python syntax check passed; application runtime and integration tests were not executed. Do not invent a deployed URL or test results. **No `AGENTS.md`; no agents.**
 
-> **LIVE DEVELOPMENT UPDATE — 2026-10-11 (supersedes archived-only/current-state claims below):** The user verified their Windows clone `C:\Users\tausi\Projects\Unify` on a clean `main`, fetched `origin`, and confirmed both point at `7411d45` (`git rev-list --left-right --count main...origin/main` returned `0 0`). They created `fix/registration-role-escalation` at the same commit. **F1.1 was regression-tested and committed locally as `9239fda` (`fix(auth): prevent public registration of privileged roles`) on `fix/registration-role-escalation`. It has NOT yet been pushed, PR-reviewed, or merged.** Both forged `admin` and `organizer` registration were source-confirmed and API-reproduced as HTTP 201 before the fix; the revised code returns HTTP 422 for each in the running isolated test API. Four Pytest/PostgreSQL integration cases pass; valid student registration + login + `/api/auth/me` also passed manually. Frontend `npx.cmd tsc --noEmit` and `npm.cmd run build` passed; ESLint has 12 pre-existing errors and 2 warnings, and npm audit reported 26 dependency vulnerabilities (1 critical, 21 high, 3 moderate, 1 low). **The master handoff now exists as an untracked `HANDOFF.md` in the user's local repository (`?? HANDOFF.md`). The document needs this commit-state update, review, and its own documentation commit before pushing.** See Sections 8–9 for precise evidence, commands and next actions. The 2026-10-11 ZIP-audit notes below remain historical statements about the original snapshot, not current implementation claims.
+> **Current milestone.** F1.1 merged in [PR #1](https://github.com/TausifMustafa/Unify/pull/1) at `20014c8`. F1.2 is locally tested on `fix/private-event-access` and awaits commit approval. The next separate task is critical Next.js dependency remediation.
 
 ---
 
@@ -16,7 +16,7 @@
 
 **The mission:** Do not merely add features. Make the software **secure, transaction-safe, maintainable, tested, operationally observable, deployable, and demonstrable**. Preserve the good parts of the university application. Prioritize engineering evidence that would withstand technical interviews for full-stack, backend, security, testing, and DevOps internships.
 
-**Highest-risk source findings (fix before broad feature work):**
+**October baseline findings.** See Section 8 for the status of registration and private-event fixes.
 
 1. `backend/app/routers/auth.py`: registration accepts client-controlled `role` and persists it; an attacker can submit `"role": "admin"` to self-assign privilege.
 2. `backend/app/routers/events.py`: `GET /api/events/{event_id}` does not enforce `is_public`; private event details can be fetched by ID.
@@ -27,7 +27,7 @@
 7. **Newly emphasized in this audit:** public `GET /api/rsvps/event/{event_id}/count` has **no authentication or `is_public` check**; organizer event creation/update accepts `organization_id` without demonstrated organization-ownership/membership authorization; event creation **commits the event before its tags**, permitting partial persistence if a later tag write fails.
 8. **SQL trigger-specific flaw:** `prevent_over_capacity()` adds one to the count only on INSERT, but a status UPDATE from `waitlisted` or `cancelled` to `rsvped`/`checked_in` also consumes a new seat. On UPDATE it counts the old, non-confirmed row without adding the pending confirmed seat; together with no shared event-row lock, the database trigger does **not** establish the no-overbooking invariant. The SQL attendance view also wrongly counts waitlisted users as booked.
 
-**Immediate next work (updated 2026-10-11):** The **F1.1 security commit `9239fda` is complete locally** on `fix/registration-role-escalation`. Update the existing untracked repository-root `HANDOFF.md` to this revision, stage/review it and make a **separate documentation commit**; then push the branch, prepare a focused PR, and review available checks/manual verification before merge. The security regression tests and real HTTP requests have passed on the feature branch; this is **not yet a merged fix**. Then tackle private-event visibility and unauthorized check-in as separate features; do **not** bundle them into F1.1.
+**Next action.** Review the F1.2 changes with the user before committing. Follow Section 9.
 
 **Source-of-truth order:** (1) live repository and observed test/runtime behavior (after checking working-tree status and remote), (2) current `HANDOFF.md` and committed documentation, (3) `docs/ROADMAP.md` / `Unify_2_0_Master_Engineering_Roadmap.md` as strategy, (4) 11-page `Unify Project Improvements.pdf` as an additional source, (5) prior conversational suggestions. If sources conflict, investigate; don't silently assume a feature exists because this document proposes it.
 
@@ -789,7 +789,24 @@ npm run build
 
 ## 8. CURRENT-STATE LEDGER — update at every meaningful stopping point
 
-> **Live evidence update: 2026-10-11, after F1.1 security commit `9239fda`.** This ledger records user-provided terminal output from the real Windows clone. It supersedes archived-only status statements elsewhere in this handoff. The security commit is locally verified; documentation, push, PR, CI and merge are not yet verified.
+### December 16, 2026 — F1.2 awaiting review
+
+| Area | Verified state |
+|---|---|
+| Baseline | Clean `main`, local `origin/main` and live GitHub `main` matched `20014c8` before branching. F1.0 established the baseline. PR #1 merged the F1.1 registration fix (`9239fda`) and this tracked handoff (`9e1c396`). |
+| Current work | `fix/private-event-access` from `20014c8`. Local edits only. No commit, push, PR, migration or deployment for F1.2. |
+| Access | Public discovery stays public-only. Anonymous users can read public details and counts. Public RSVP writes require login. Only the owning organizer and admins can access private events, including counts and their own RSVPs. Other viewers receive the same 404 as for an unknown event. No invitations. |
+| Related records | When an event becomes private, prior attendees lose access to linked RSVPs and notifications and stop receiving reminders unless still authorized. Records remain stored. Existing reservations still affect capacity and can become visible again if the event becomes public. |
+| UI | Event details send the existing bearer token when available. A denied or failed request shows an unavailable message and a way back to discovery. |
+| Before the fix | The initial 34 privacy cases produced 27 failures and 7 passes. Examples included unauthorized HTTP 200 detail/count reads, successful RSVP writes, distinguishable organizer errors and visible former-attendee notifications. |
+| After the fix | Python 3.11.17, isolated PostgreSQL 16.15, ORM-created schema. From `backend`, `python -m pytest -p no:cacheprovider -q` passed 42 privacy cases and all 4 registration cases. Two existing Starlette/HTTPX and Passlib/crypt deprecation warnings. Python compilation passed. Verified zero residual users, events, RSVPs and notifications in the isolated database. |
+| Frontend | In `frontend/513-app`, TypeScript no-emit, targeted event detail ESLint and production build passed. Build required network access for the existing Lato font. Multiple lockfiles and stale browser mapping warnings remain. Full ESLint still reports 12 errors and 2 warnings in unchanged files. |
+| Boundaries | No browser E2E, legacy SQL migration, CI or deployment verification. Test host and database safeguards now live in `backend/tests/conftest.py`. Use disposable PostgreSQL at host alias `unify-auth-test-db`, database `unify_auth_pytest`, with test-only credentials. Preserve `unify_db_data`. |
+| Remaining risks | Development JWT fallback, previously granted privileges, unchecked organization associations, client-controlled attendance state and capacity races remain. Shared row locks protect visibility during RSVP and reminder writes. Capacity allocation still needs separate transaction work. |
+
+### Historical evidence from October 11, 2026
+
+The October ledger and checklist below describe the state just after `9239fda`. PR #1 subsequently merged. Use the December entry above for current decisions and verification.
 
 | Field | Last known verified value |
 |---|---|
@@ -858,21 +875,11 @@ npm run build
 
 ---
 
-## 9. EXACT NEXT-CHAT / NEXT-SESSION PLAYBOOK (updated 2026-10-11)
+## 9. NEXT SESSION — December 16, 2026
 
-**Immediate goal: finish documenting and opening the already-committed F1.1 fix as one focused PR, not the entire security stage.**
-
-1. **Current Git:** user's last output shows `fix/registration-role-escalation` at **`9239fda`** (local security commit), while `main` and previously fetched `origin/main` remain at `7411d45`. Four intended code/test files are committed. `git status --short` shows **`?? HANDOFF.md`**. Recheck actual Git state before further action.
-2. **Update handoff in repository:** `HANDOFF.md` now exists but is **untracked**. Replace/update that local file with this post-commit revision, keeping its full roadmap. Verify contents (especially current ledger), then `git add -- HANDOFF.md`, `git diff --cached --check`, and `git diff --cached --stat`; make a separate documentation commit. Do not overwrite a newer on-disk handoff without review.
-3. **Final code review:** committed feature files in `9239fda`: `backend/app/routers/auth.py`, `backend/requirements-test.txt`, `backend/tests/test_registration.py`, and `frontend/513-app/app/(public)/auth/page.tsx`. Inspect `git show --stat 9239fda` if needed; avoid staging unrelated files. If further code edits occur, rerun relevant checks.
-4. **Known good testing evidence:** final Pytest **4 passed, 2 warnings (1.24s)**; manual API rejected both elevated roles with HTTP 422; student registration, login, `/me` passed; `npx.cmd tsc --noEmit` and `npm.cmd run build` passed. Lint failed **12 errors/2 warnings** that were pre-existing; don't state lint passed. npm audit had **26 reported vulnerabilities**, untriaged.
-5. **Docker test infra:** `unify-auth-test-net`, `unify-auth-test-db` and `unify-auth-test-api` are user-local resources; verify their state rather than assuming they're still running. API uses localhost port **8001**, bind-mounts updated `backend` at `/app` read-only and connects to `unify_auth_test`. Pytest uses separate database `unify_auth_pytest` in the same ephemeral Postgres container. Persistent volume `unify_db_data` must not be removed.
-6. **Commit documentation and prepare PR:** security commit `9239fda` already exists. Stage only `HANDOFF.md`, review and commit with `git commit -m "docs: add Unify 2.0 engineering handoff"`. Then push `git push -u origin fix/registration-role-escalation`; open PR describing exploit, policy, tests, warnings and follow-ups. Do not claim push or PR completion until verified.
-7. **Review and merge deliberately:** inspect PR diff and checks, recognize that pre-existing ESLint errors currently block a green lint gate, and decide how to track/fix baseline lint appropriately without concealing the failure. On merge, verify `main` and update this ledger with commit/PR details.
-8. **Clean up only disposable resources after no longer needed:** stopping/removing `unify-auth-test-api` and `unify-auth-test-db` is acceptable when explicitly no longer needed; do **not** run `docker compose down -v`, `docker volume rm unify_db_data`, drop production/dev schemas, or destructive Git commands.
-9. **Next separate bug:** F1.2 private event visibility and unauthenticated RSVP-count leakage, with an explicit role/ownership matrix and regression tests. Then F1.3 unauthorized RSVP `checked_in` status, followed by SQL/ORM/Alembic work. No agents or `AGENTS.md`.
-
-**Quick continuation request:** "We are on `fix/registration-role-escalation`, with local F1.1 security commit `9239fda` based on `main` at `7411d45`. F1.1 is implemented, tested, and committed locally, but documentation commit, push and PR remain. Read `HANDOFF.md` Sections 8–9 and verify current Git state. Finish handoff review/commit and PR; preserve `unify_db_data`; do not claim lint passed. Then tackle F1.2 in a separate branch."
+1. Check the active branch, working tree and diff, including new files. F1.2 awaits the user's review. Obtain explicit approval before committing, pushing, merging or deploying.
+2. After F1.2 is integrated, verify the latest clean, synchronized `main`. Address the critical Next.js dependency vulnerabilities in a separate branch. The October npm audit count is historical. Recheck advisories, audit results, lint, TypeScript, build and affected workflows.
+3. Resume F1.3 and the database roadmap after dependency remediation. Keep the five-day release target and scope each change independently.
 
 ---
 
